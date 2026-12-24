@@ -47,7 +47,8 @@ class EngageService : AccessibilityService() {
         val now = System.currentTimeMillis()
         if (now - lastActionAt < baseDelay) return
 
-        if (tapText(root, "Follow") || tapText(root, "Ikuti")) {
+        // Exact match only — jangan klik tab "Mengikuti"
+        if (tapExactText(root, "Follow") || tapExactText(root, "Ikuti")) {
             lastActionAt = now
             return
         }
@@ -62,9 +63,15 @@ class EngageService : AccessibilityService() {
         stack.add(root)
         while (stack.isNotEmpty()) {
             val node = stack.removeFirst()
-            val txt = node.text?.toString()?.trim()?.lowercase() ?: ""
+            val txt = node.text?.toString()?.trim() ?: ""
             if (txt.startsWith("@") && txt.length > 1) {
-                return txt.substring(1)
+                return txt.substring(1).lowercase()
+            }
+            // Fallback: header profil tanpa @
+            val viewId = node.viewIdResourceName ?: ""
+            if (viewId.endsWith(":id/user_name") || viewId.endsWith(":id/title")) {
+                val clean = txt.trim().removePrefix("@").lowercase()
+                if (clean.isNotEmpty()) return clean
             }
             for (i in 0 until node.childCount) {
                 node.getChild(i)?.let { stack.add(it) }
@@ -73,9 +80,12 @@ class EngageService : AccessibilityService() {
         return ""
     }
 
-    private fun tapText(root: AccessibilityNodeInfo, label: String): Boolean {
+    private fun tapExactText(root: AccessibilityNodeInfo, label: String): Boolean {
         val nodes = root.findAccessibilityNodeInfosByText(label)
         for (n in nodes) {
+            val text = n.text?.toString()?.trim() ?: continue
+            // Exact match: "Follow" / "Ikuti" saja, bukan "Mengikuti 0"
+            if (!text.equals(label, ignoreCase = true)) continue
             val clickable = findClickable(n) ?: continue
             if (clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
         }
